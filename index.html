@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Doomsday - Cuenta regresiva</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        margin: 0;
+        background: #000;
+      }
+      #escenario {
+        position: relative;
+        width: 100vw;
+        height: 100dvh;
+        overflow: hidden;
+      }
+      #video {
+        width: 100%;
+        height: 100%;
+        object-fit: contain; /* "cover" si preferís que llene toda la pantalla, aunque recorte */
+      }
+      #countdown {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        margin: 0;
+        text-align: center;
+        color: #fff;
+        font-size: 3rem;
+        opacity: 0;
+        pointer-events: none;
+        font-family: "Bebas Neue", sans-serif;
+        letter-spacing: 0.1em;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+      }
+      #hint {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 5%;
+        margin: 0;
+        text-align: center;
+        color: #fff;
+        pointer-events: none;
+      }
+      #negro {
+        position: absolute;
+        inset: 0;
+        background: #000;
+        opacity: 0;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="escenario">
+      <video
+        id="video"
+        src="video.mp4#t=0.001"
+        playsinline
+        preload="auto"
+      ></video>
+      <h1 id="countdown"></h1>
+      <div id="negro"></div>
+      <p id="hint">Tocá para reproducir</p>
+    </div>
+    <script>
+      function getTargetDate(month, day) {
+        const year = new Date().getFullYear();
+        return new Date(year, month - 1, day, 0, 0, 0);
+      }
+
+      const doomsday = getTargetDate(12, 16);
+
+      function createCountdown(targetDate, onUpdate, onComplete) {
+        let intervalId = null;
+
+        function calculateRemaining() {
+          const now = Date.now();
+          const difference = targetDate.getTime() - now;
+
+          // Prevent negative values
+          if (difference <= 0) {
+            clearInterval(intervalId);
+            onComplete();
+            return null;
+          }
+
+          return {
+            days: Math.floor(difference / (1000 * 60 * 60 * 24)),
+            hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
+            minutes: Math.floor((difference / (1000 * 60)) % 60),
+            seconds: Math.floor((difference / 1000) % 60),
+          };
+        }
+
+        function tick() {
+          const remaining = calculateRemaining();
+          if (remaining) {
+            onUpdate(remaining);
+          }
+        }
+
+        // Run immediately, then every second
+        intervalId = setInterval(tick, 1000);
+        tick();
+
+        // Return cleanup function
+        return () => clearInterval(intervalId);
+      }
+
+      const display = document.getElementById("countdown");
+      const cleanup = createCountdown(
+        doomsday,
+        ({ days, hours, minutes, seconds }) => {
+          display.textContent = `${days}d ${hours}h ${minutes}m ${seconds}s`;
+        },
+        () => {
+          display.textContent = "¡Ya llegó!";
+        },
+      );
+
+      // Call cleanup() when navigating away in a SPA
+
+      const video = document.getElementById("video");
+      const hint = document.getElementById("hint");
+      const escenario = document.getElementById("escenario");
+
+      const FADE_INICIO = 5; // segundo donde empieza a aparecer
+      const FADE_FIN = 8; // segundo donde ya es sólido
+
+      let rafId = null;
+
+      const NEGRO_INICIO = 10.5; // empieza a oscurecer (los últimos ~2.5 s)
+      const negro = document.getElementById("negro");
+
+      function actualizarOpacidad() {
+        const t = video.currentTime;
+        const duracion = video.duration || 13;
+
+        // temporizador: aparece de 5 a 8
+        const p = (t - FADE_INICIO) / (FADE_FIN - FADE_INICIO);
+        display.style.opacity = Math.min(Math.max(p, 0), 1);
+
+        // negro: tapa todo de NEGRO_INICIO hasta el final
+        const n = (t - NEGRO_INICIO) / (duracion - NEGRO_INICIO);
+        negro.style.opacity = Math.min(Math.max(n, 0), 1);
+
+        rafId = requestAnimationFrame(actualizarOpacidad);
+      }
+
+      video.addEventListener("play", () => {
+        hint.hidden = true;
+        negro.style.opacity = 0;
+        rafId = requestAnimationFrame(actualizarOpacidad);
+      });
+
+      video.addEventListener("ended", () => {
+        cancelAnimationFrame(rafId);
+        display.style.opacity = 0;
+        negro.style.opacity = 1; // queda todo negro, sin mostrar el último cuadro
+        hint.textContent = "Tocá para ver de nuevo";
+        hint.hidden = false;
+      });
+      video.addEventListener("pause", () => cancelAnimationFrame(rafId));
+
+      escenario.addEventListener("click", () => {
+        if (video.paused || video.ended) video.play();
+      });
+    </script>
+  </body>
+</html>
